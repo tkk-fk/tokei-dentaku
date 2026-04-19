@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>時間電卓</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  /* Colorblind-safe palette (tested for protanopia/deuteranopia/tritanopia)
+     Uses luminance contrast + hue separation on blue-orange axis */
+  --bg: #e8e0d0;
+  --calc-bg: #1e2230;
+  --display-bg: #0f1320;
+  --display-text: #f0f4f0;
+  --display-sub: #8e94a8;
+
+  /* Buttons: distinct by hue AND luminance */
+  --btn-num-bg: #3a3f55;
+  --btn-num-text: #f0f0f0;
+  --btn-num-border: #4e5370;
+
+  --btn-op-bg: #d47a1a;      /* Orange — safe for all CVD types */
+  --btn-op-text: #fff;
+  --btn-op-border: #e89530;
+
+  --btn-unit-bg: #1a6bb5;    /* Blue — safe axis vs orange */
+  --btn-unit-text: #fff;
+  --btn-unit-border: #2a85d6;
+
+  --btn-func-bg: #505670;
+  --btn-func-text: #f0f0f0;
+  --btn-func-border: #6a7090;
+
+  --btn-equal-bg: #0e8a6e;   /* Teal — distinct luminance from blue & orange */
+  --btn-equal-text: #fff;
+  --btn-equal-border: #12b08c;
+
+  --btn-conv-bg: #7b52a0;    /* Purple — distinct from blue by luminance */
+  --btn-conv-text: #fff;
+  --btn-conv-border: #9b6ec0;
+
+  --btn-active: rgba(255,255,255,0.18);
+  --shadow: 0 6px 24px rgba(0,0,0,0.35);
+
+  /* Sizing — mobile first */
+  --btn-h: 52px;
+  --btn-gap: 6px;
+  --btn-radius: 12px;
+  --btn-font: 20px;
+  --unit-font: 16px;
+  --display-font: 32px;
+  --expr-font: 14px;
+  --calc-pad: 12px;
+  --calc-w: 95vw;
+  --calc-max-w: 380px;
+  --calc-radius: 20px;
+}
+
+/* ── Tablet (≥ 600px) ── */
+@media (min-width: 600px) {
+  :root {
+    --btn-h: 62px;
+    --btn-gap: 8px;
+    --btn-radius: 14px;
+    --btn-font: 24px;
+    --unit-font: 19px;
+    --display-font: 40px;
+    --expr-font: 16px;
+    --calc-pad: 18px;
+    --calc-w: 440px;
+    --calc-max-w: 440px;
+    --calc-radius: 26px;
+  }
+}
+
+/* ── PC (≥ 900px) ── */
+@media (min-width: 900px) {
+  :root {
+    --btn-h: 66px;
+    --btn-gap: 9px;
+    --btn-radius: 16px;
+    --btn-font: 26px;
+    --unit-font: 20px;
+    --display-font: 44px;
+    --expr-font: 17px;
+    --calc-pad: 22px;
+    --calc-w: 480px;
+    --calc-max-w: 480px;
+    --calc-radius: 28px;
+  }
+}
+
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  font-family: 'Zen Maru Gothic', sans-serif;
+  background: var(--bg);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100dvh;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ── Calculator shell ── */
+.calculator {
+  background: var(--calc-bg);
+  border-radius: var(--calc-radius);
+  padding: var(--calc-pad);
+  box-shadow: var(--shadow);
+  width: var(--calc-w);
+  max-width: var(--calc-max-w);
+  max-height: 96dvh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--btn-gap);
+}
+
+.title {
+  text-align: center;
+  color: #9ca0b0;
+  font-size: calc(var(--unit-font) - 2px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  padding: 2px 0;
+}
+
+/* ── Display ── */
+.display {
+  background: var(--display-bg);
+  border-radius: var(--btn-radius);
+  padding: calc(var(--calc-pad) + 2px) calc(var(--calc-pad) + 4px);
+  min-height: calc(var(--display-font) * 3);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  overflow: hidden;
+  border: 2px solid #2a2f45;
+}
+
+.expression {
+  color: var(--display-sub);
+  font-size: var(--expr-font);
+  text-align: right;
+  min-height: 1.4em;
+  word-break: break-all;
+  line-height: 1.5;
+  overflow-y: auto;
+  max-height: 4em;
+}
+
+.current-value {
+  color: var(--display-text);
+  font-size: var(--display-font);
+  font-weight: 900;
+  text-align: right;
+  min-height: 1.2em;
+  line-height: 1.25;
+  word-break: break-all;
+}
+
+.current-value.result { color: #7dd6f5; }
+.current-value.error { color: #f5a060; font-size: calc(var(--display-font) * 0.6); }
+
+/* ── Buttons ── */
+.buttons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--btn-gap);
+}
+
+.btn-row {
+  display: flex;
+  gap: var(--btn-gap);
+}
+
+.btn {
+  flex: 1;
+  min-height: var(--btn-h);
+  border: none;
+  border-radius: var(--btn-radius);
+  font-family: 'Zen Maru Gothic', sans-serif;
+  font-size: var(--btn-font);
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.08s ease, box-shadow 0.12s ease;
+  position: relative;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  /* Bottom border gives 3D depth + extra shape cue per type */
+  border-bottom: 3px solid rgba(0,0,0,0.25);
+}
+
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--btn-active);
+  opacity: 0;
+  transition: opacity 0.12s;
+  border-radius: inherit;
+}
+
+.btn:active {
+  transform: scale(0.94) translateY(1px);
+  border-bottom-width: 1px;
+}
+.btn:active::after { opacity: 1; }
+
+/* ── Button types — color + border/outline shape for non-color cues ── */
+
+/* Numbers: rounded, dark, no extra border */
+.btn-num {
+  background: var(--btn-num-bg);
+  color: var(--btn-num-text);
+  border-bottom-color: var(--btn-num-border);
+}
+
+/* Operators: orange, left thick accent border */
+.btn-op {
+  background: var(--btn-op-bg);
+  color: var(--btn-op-text);
+  border-bottom-color: var(--btn-op-border);
+  border-left: 3px solid var(--btn-op-border);
+}
+
+/* Units: blue, dashed top border for tactile cue */
+.btn-unit {
+  background: var(--btn-unit-bg);
+  color: var(--btn-unit-text);
+  border-bottom-color: var(--btn-unit-border);
+  font-size: var(--unit-font);
+  border-top: 3px solid var(--btn-unit-border);
+}
+
+/* Function keys (C, ⌫) */
+.btn-func {
+  background: var(--btn-func-bg);
+  color: var(--btn-func-text);
+  border-bottom-color: var(--btn-func-border);
+  font-size: var(--unit-font);
+}
+
+/* Equals: teal, rounded pill shape */
+.btn-equal {
+  background: var(--btn-equal-bg);
+  color: var(--btn-equal-text);
+  border-bottom-color: var(--btn-equal-border);
+  font-size: calc(var(--btn-font) + 4px);
+  border-radius: calc(var(--btn-radius) + 6px);
+}
+
+/* Conversion: purple, subtle outline for distinction */
+.btn-conv {
+  background: var(--btn-conv-bg);
+  color: var(--btn-conv-text);
+  border-bottom-color: var(--btn-conv-border);
+  font-size: calc(var(--unit-font) - 1px);
+  border: 2px solid var(--btn-conv-border);
+  border-bottom-width: 3px;
+}
+
+/* Active operator highlight */
+.btn-op.active {
+  box-shadow: 0 0 0 3px #fff inset, 0 0 12px rgba(212,122,26,0.4);
+}
+
+/* Conversion label */
+.conv-label {
+  text-align: center;
+  color: #6a6e80;
+  font-size: calc(var(--unit-font) - 4px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 2px 0 0;
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    filter: brightness(1.12);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+}
+
+/* High contrast mode support */
+@media (forced-colors: active) {
+  .btn { border: 2px solid ButtonText; }
+  .btn-op { border-width: 3px; }
+  .display { border: 2px solid CanvasText; }
+}
+</style>
+</head>
+<body>
+
+<div class="calculator">
+  <div class="title">⏱ 時間電卓</div>
+
+  <div class="display">
+    <div class="expression" id="expression"></div>
+    <div class="current-value" id="currentValue">0</div>
+  </div>
+
+  <div class="buttons">
+    <div class="btn-row">
+      <button class="btn btn-func" data-action="clear" aria-label="クリア">C</button>
+      <button class="btn btn-func" data-action="backspace" aria-label="ひとつ消す">⌫</button>
+      <button class="btn btn-unit" data-unit="h">時間</button>
+      <button class="btn btn-unit" data-unit="m">分</button>
+      <button class="btn btn-unit" data-unit="s">秒</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-num" data-digit="7">7</button>
+      <button class="btn btn-num" data-digit="8">8</button>
+      <button class="btn btn-num" data-digit="9">9</button>
+      <button class="btn btn-op" data-op="÷">÷</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-num" data-digit="4">4</button>
+      <button class="btn btn-num" data-digit="5">5</button>
+      <button class="btn btn-num" data-digit="6">6</button>
+      <button class="btn btn-op" data-op="×">×</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-num" data-digit="1">1</button>
+      <button class="btn btn-num" data-digit="2">2</button>
+      <button class="btn btn-num" data-digit="3">3</button>
+      <button class="btn btn-op" data-op="−">−</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-num" data-digit="0">0</button>
+      <button class="btn btn-num" data-action="dot">.</button>
+      <button class="btn btn-equal" data-action="equals">＝</button>
+      <button class="btn btn-op" data-op="＋">＋</button>
+    </div>
+    <div class="conv-label">▼ たんい換算 ▼</div>
+    <div class="btn-row">
+      <button class="btn btn-conv" data-conv="h">→ 時間</button>
+      <button class="btn btn-conv" data-conv="m">→ 分</button>
+      <button class="btn btn-conv" data-conv="s">→ 秒</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  let inputDigits = '';
+  let currentTerm = { h: 0, m: 0, s: 0 };
+  let hasUnit = false;
+  let terms = [];
+  let operators = [];
+  let pendingOp = null;
+  let showingResult = false;
+  let resultSeconds = null;
+
+  const elExpr = document.getElementById('expression');
+  const elVal = document.getElementById('currentValue');
+
+  function toSeconds(t) { return t.h * 3600 + t.m * 60 + t.s; }
+
+  function fromSeconds(sec) {
+    const neg = sec < 0;
+    sec = Math.abs(sec);
+    sec = Math.round(sec * 10000) / 10000;
+    const h = Math.floor(sec / 3600);
+    sec -= h * 3600;
+    const m = Math.floor(sec / 60);
+    const s = Math.round((sec - m * 60) * 10000) / 10000;
+    return { h, m, s, neg };
+  }
+
+  function fmtN(n) {
+    if (Number.isInteger(n)) return n.toString();
+    return n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+  }
+
+  function fmtTerm(t) {
+    const p = [];
+    if (t.h > 0) p.push(fmtN(t.h) + '時間');
+    if (t.m > 0) p.push(fmtN(t.m) + '分');
+    if (t.s > 0) p.push(fmtN(t.s) + '秒');
+    if (!p.length) p.push('0秒');
+    return (t.neg ? '−' : '') + p.join('');
+  }
+
+  function fmtTermExpr(t) {
+    if (!t.hasUnit) { const v = t.h*3600+t.m*60+t.s; return fmtN(v); }
+    const p = [];
+    if (t.h > 0) p.push(fmtN(t.h) + '時間');
+    if (t.m > 0) p.push(fmtN(t.m) + '分');
+    if (t.s > 0) p.push(fmtN(t.s) + '秒');
+    if (!p.length) p.push('0秒');
+    return p.join('');
+  }
+
+  function curDisp() {
+    const p = [];
+    if (currentTerm.h > 0) p.push(fmtN(currentTerm.h) + '時間');
+    if (currentTerm.m > 0) p.push(fmtN(currentTerm.m) + '分');
+    if (currentTerm.s > 0) p.push(fmtN(currentTerm.s) + '秒');
+    if (inputDigits) p.push(inputDigits);
+    return p.length ? p.join('') : '0';
+  }
+
+  function buildExpr() {
+    let s = '';
+    for (let i = 0; i < terms.length; i++) {
+      if (i > 0) s += ' ' + operators[i-1] + ' ';
+      s += fmtTermExpr(terms[i]);
+    }
+    return s;
+  }
+
+  function updateUI() {
+    let e = buildExpr();
+    if (pendingOp && !showingResult) e += ' ' + pendingOp;
+    elExpr.textContent = e;
+    if (!showingResult) { elVal.textContent = curDisp(); elVal.className = 'current-value'; }
+    document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active'));
+    if (pendingOp) document.querySelectorAll('.btn-op').forEach(b => { if (b.dataset.op === pendingOp) b.classList.add('active'); });
+  }
+
+  function finalize() {
+    if (inputDigits) {
+      const n = parseFloat(inputDigits);
+      if (!hasUnit) currentTerm.s = n; else currentTerm.s += n;
+      inputDigits = '';
+    }
+    const t = { ...currentTerm, hasUnit };
+    currentTerm = { h:0, m:0, s:0 }; hasUnit = false;
+    return t;
+  }
+
+  function calc() {
+    if (!terms.length) return null;
+    let r = toSeconds(terms[0]);
+    for (let i = 0; i < operators.length; i++) {
+      const next = terms[i+1];
+      if (!next) break;
+      const nv = toSeconds(next);
+      const rv = next.hasUnit ? nv : (next.h*3600+next.m*60+next.s);
+      switch (operators[i]) {
+        case '＋': r += nv; break;
+        case '−': r -= nv; break;
+        case '×': if (next.hasUnit) return {error:'時間×時間はできません'}; r *= rv; break;
+        case '÷': if (rv===0) return {error:'0でわれません'}; if (next.hasUnit) return {error:'時間÷時間はできません'}; r /= rv; break;
+      }
+    }
+    return { seconds: r };
+  }
+
+  function digit(d) {
+    if (showingResult) clearAll();
+    if (inputDigits==='0' && d==='0') return;
+    if (inputDigits==='0' && d!=='0') inputDigits='';
+    inputDigits += d; updateUI();
+  }
+
+  function dot() {
+    if (showingResult) clearAll();
+    if (inputDigits.includes('.')) return;
+    if (!inputDigits) inputDigits='0';
+    inputDigits += '.'; updateUI();
+  }
+
+  function unit(u) {
+    if (showingResult) clearAll();
+    const n = inputDigits ? parseFloat(inputDigits) : 0;
+    inputDigits = ''; hasUnit = true;
+    if (u==='h') currentTerm.h += n;
+    else if (u==='m') currentTerm.m += n;
+    else currentTerm.s += n;
+    updateUI();
+  }
+
+  function op(o) {
+    if (showingResult) {
+      const sec = resultSeconds; clearAll();
+      if (sec !== null) {
+        const r = fromSeconds(sec);
+        currentTerm = { h:r.h, m:r.m, s:r.s };
+        if (r.neg) currentTerm = { h:0, m:0, s:sec };
+        hasUnit = true;
+      }
+      showingResult = false;
+    }
+    if (inputDigits||hasUnit||currentTerm.h||currentTerm.m||currentTerm.s) {
+      terms.push(finalize()); operators.push(o); pendingOp = o;
+    } else if (terms.length && pendingOp) {
+      operators[operators.length-1] = o; pendingOp = o;
+    }
+    updateUI();
+  }
+
+  function equals() {
+    if (showingResult) return;
+    if (inputDigits||hasUnit||currentTerm.h||currentTerm.m||currentTerm.s) terms.push(finalize());
+    if (!terms.length) return;
+    pendingOp = null;
+    const res = calc();
+    elExpr.textContent = buildExpr() + ' ＝';
+    if (res.error) { elVal.textContent = res.error; elVal.className = 'current-value error'; resultSeconds = null; }
+    else { resultSeconds = res.seconds; elVal.textContent = fmtTerm(fromSeconds(res.seconds)); elVal.className = 'current-value result'; }
+    showingResult = true;
+    document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active'));
+  }
+
+  function convert(tu) {
+    let sec = null;
+    if (showingResult && resultSeconds !== null) {
+      sec = resultSeconds;
+    } else if (inputDigits||hasUnit||currentTerm.h||currentTerm.m||currentTerm.s) {
+      const tmp = { ...currentTerm };
+      if (inputDigits) { const n = parseFloat(inputDigits); if (!hasUnit) tmp.s = n; else tmp.s += n; }
+      sec = toSeconds(tmp);
+      const sp = [];
+      if (tmp.h>0) sp.push(fmtN(tmp.h)+'時間');
+      if (tmp.m>0) sp.push(fmtN(tmp.m)+'分');
+      if (tmp.s>0) sp.push(fmtN(tmp.s)+'秒');
+      if (!sp.length) sp.push('0秒');
+      elExpr.textContent = sp.join('');
+    }
+    if (sec === null) return;
+    const neg = sec < 0, abs = Math.abs(sec);
+    let cv, ul;
+    if (tu==='h') { cv = abs/3600; ul='時間'; }
+    else if (tu==='m') { cv = abs/60; ul='分'; }
+    else { cv = abs; ul='秒'; }
+    elVal.textContent = (neg?'−':'') + fmtN(cv) + ul;
+    elVal.className = 'current-value result';
+    const ce = elExpr.textContent;
+    if (!ce.includes('→')) elExpr.textContent = ce.replace(/ ＝$/,'') + ' → ' + ul + '換算';
+    else elExpr.textContent = ce.replace(/→.*$/,'→ ' + ul + '換算');
+    showingResult = true; resultSeconds = sec;
+  }
+
+  function back() {
+    if (showingResult) { clearAll(); return; }
+    if (inputDigits.length) inputDigits = inputDigits.slice(0,-1);
+    updateUI();
+  }
+
+  function clearAll() {
+    inputDigits=''; currentTerm={h:0,m:0,s:0}; hasUnit=false;
+    terms=[]; operators=[]; pendingOp=null; showingResult=false; resultSeconds=null;
+    elVal.className='current-value'; updateUI();
+  }
+
+  document.querySelector('.buttons').addEventListener('click', e => {
+    const b = e.target.closest('.btn');
+    if (!b) return;
+    if (b.dataset.digit!==undefined) digit(b.dataset.digit);
+    else if (b.dataset.unit) unit(b.dataset.unit);
+    else if (b.dataset.op) op(b.dataset.op);
+    else if (b.dataset.conv) convert(b.dataset.conv);
+    else if (b.dataset.action==='equals') equals();
+    else if (b.dataset.action==='dot') dot();
+    else if (b.dataset.action==='backspace') back();
+    else if (b.dataset.action==='clear') clearAll();
+  });
+
+  document.addEventListener('keydown', e => {
+    const k = e.key;
+    if (k>='0'&&k<='9') { digit(k); e.preventDefault(); }
+    else if (k==='.') { dot(); e.preventDefault(); }
+    else if (k==='+') { op('＋'); e.preventDefault(); }
+    else if (k==='-') { op('−'); e.preventDefault(); }
+    else if (k==='*') { op('×'); e.preventDefault(); }
+    else if (k==='/') { op('÷'); e.preventDefault(); }
+    else if (k==='Enter'||k==='=') { equals(); e.preventDefault(); }
+    else if (k==='Backspace') { back(); e.preventDefault(); }
+    else if (k==='Escape'||k==='c'||k==='C') { clearAll(); e.preventDefault(); }
+    else if (k==='h') { unit('h'); e.preventDefault(); }
+    else if (k==='m') { unit('m'); e.preventDefault(); }
+    else if (k==='s') { unit('s'); e.preventDefault(); }
+  });
+
+  updateUI();
+})();
+</script>
+</body>
+</html>
